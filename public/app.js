@@ -4,7 +4,7 @@ const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).
 let config={},step=0,currentResult=null,consultant=null,leads=[],stages=[],selectedLead,timer;
 const sessionKey='miru-intake-access';
 function credentials(){let value;try{value=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}if(!value){value={requestId:crypto.randomUUID(),accessToken:Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')};sessionStorage.setItem(sessionKey,JSON.stringify(value));}return value;}
-async function api(route,{method='GET',body,owner=false}={}){const headers={'Content-Type':'application/json'};if(owner)headers.Authorization='Bearer '+credentials().accessToken;const r=await fetch('/api'+route,{method,headers,body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok){if(r.status===401&&consultant){consultant=null;$('#admin-dashboard').classList.add('hidden');$('#admin-auth').classList.remove('hidden');}throw new Error(d.error);}return d;}
+async function api(route,{method='GET',body,owner=false,signal}={}){const headers={'Content-Type':'application/json'};if(owner)headers.Authorization='Bearer '+credentials().accessToken;const r=await fetch('/api'+route,{method,headers,signal,body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok){if(r.status===401&&consultant){consultant=null;$('#admin-dashboard').classList.add('hidden');$('#admin-auth').classList.remove('hidden');}throw new Error(d.error);}return d;}
 function toast(s){$('#toast').textContent=s;$('#toast').classList.remove('hidden');clearTimeout(timer);timer=setTimeout(()=>$('#toast').classList.add('hidden'),5000);}
 async function busy(button,task){button.disabled=true;try{await task();}catch(e){toast(e.message);}finally{button.disabled=false;}}
 function show(name){['public','intake','result','consultant'].forEach(n=>$('#'+n+'-page').classList.toggle('hidden',n!==name));window.scrollTo({top:0,behavior:'smooth'});}
@@ -68,7 +68,16 @@ if (callbackUrl.pathname === '/' && (callbackUrl.searchParams.has('code') || aut
   callbackUrl.pathname = '/equipe';
   history.replaceState(null, '', callbackUrl);
 }
-try{config=await api('/config');$('#offer-price').innerHTML=esc((config.priceCents?money(config.priceCents):'Valor a combinar'))+'<span>/ consulta</span>';if(['/consultor','/equipe'].includes(location.pathname)){show('consultant');setMasterSignup(config.needsSetup && config.masterSignupAvailable);
+const isTeamPage = ['/consultor','/equipe'].includes(location.pathname);
+if (isTeamPage) {
+  show('consultant');
+  $('#login-button').disabled = true;
+  $('#login-error').textContent = 'Conectando ao servidor…';
+}
+try{config=await api('/config', {signal: AbortSignal.timeout(12000)});$('#offer-price').innerHTML=esc((config.priceCents?money(config.priceCents):'Valor a combinar'))+'<span>/ consulta</span>';if(isTeamPage){
+setMasterSignup(config.needsSetup && config.masterSignupAvailable);
+$('#login-button').disabled = false;
+$('#login-error').textContent = '';
 if(config.needsSetup){
   if (!config.masterSignupAvailable) {
     $('#login-button').disabled = true;
@@ -93,4 +102,11 @@ if(config.needsSetup){
       $('#login-error').textContent = error.message;
     }
   }
-}try{consultant=await api('/me');await enterAdmin();}catch{}}else{const c=credentials();if(c.id){try{currentResult=await api('/results/'+c.id,{owner:true});renderResult();show('result');}catch{sessionStorage.removeItem(sessionKey);}}}renderStep();}catch(e){toast('Não foi possível conectar ao servidor. Atualize a página.');}})();
+}try{consultant=await api('/me');await enterAdmin();}catch{}}else{const c=credentials();if(c.id){try{currentResult=await api('/results/'+c.id,{owner:true});renderResult();show('result');}catch{sessionStorage.removeItem(sessionKey);}}}renderStep();}catch(e){
+  const message = 'Não foi possível conectar ao servidor. Atualize a página para tentar novamente.';
+  if (isTeamPage) {
+    $('#login-error').textContent = message;
+  } else {
+    toast(message);
+  }
+}})();
