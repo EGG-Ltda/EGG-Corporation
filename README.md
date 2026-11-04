@@ -17,7 +17,7 @@ O script usa Node.js instalado ou o runtime do Codex, caso o comando `node` não
 & "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe" --env-file-if-exists=.env server.mjs
 ```
 
-Requer Node.js 24+. Acesse http://localhost:3000. Para o painel, acesse http://localhost:3000/equipe. A rota antiga /consultor também funciona. No primeiro acesso, o terminal exibe um código privado: use-o para criar a conta de consultor. Esse código deixa de funcionar depois da configuração. Não há senha padrão. O login financeiro antigo não serve para esta nova aplicação.
+Requer Node.js 24+. Acesse http://localhost:3000. Para o painel, acesse http://localhost:3000/equipe. A rota antiga /consultor também funciona. Para criar a conta Master no Supabase, siga a seção de primeiro acesso em DEPLOYMENT.md. Não há senha padrão. O login financeiro antigo não serve para esta nova aplicação.
 
 Se o servidor antigo ainda estiver aberto, pare-o com Ctrl+C e inicie novamente para carregar a API nova. Execute `npm install` antes de iniciar, para instalar o transporte de e-mail. No ambiente Codex, também é possível usar `pnpm install`.
 
@@ -47,7 +47,6 @@ Esta é captação e qualificação de contatos que chegaram pelo formulário. N
 | `CONSULTANT_WHATSAPP` | Número do consultor com país e DDD, só dígitos |
 | `CONSULTATION_CHECKOUT_URL` | Link HTTPS de cobrança do seu provedor |
 | `CONSULTATION_PRICE_CENTS` | Preço em centavos; vazio exibe “Valor a combinar” |
-| `SETUP_CODE` | Código opcional de configuração inicial; vazio gera um código aleatório no terminal |
 
 O preço do link de pagamento deve corresponder ao configurado no site. Abrir o link não marca pagamento como recebido. O painel exibe “Confirmado manualmente” somente após ação explícita do consultor. Não existe webhook de pagamento nesta versão. O acesso do visitante ao próprio diagnóstico usa uma credencial aleatória guardada na sessão do navegador, sem incluí-la no endereço. Para reabrir em outro dispositivo, fale com o consultor. A equipe pode alterar a própria senha. Administradores criam usuários e redefinem senhas dos membros pelo painel; não existe recuperação pública de senha por e-mail.
 

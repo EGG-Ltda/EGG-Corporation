@@ -27,7 +27,7 @@ Em **Connect**, copie a conexão Postgres do **Transaction pooler**, geralmente 
 
 Você pode:
 
-- **Começar com banco vazio:** defina um `SETUP_CODE` longo nas variáveis da Vercel. Depois do deploy, abra `/equipe`, informe esse código e crie o proprietário. O código deixa de permitir cadastro após a criação da conta.
+- **Começar com banco vazio:** no PowerShell, execute `.\scripts\criar-master.ps1`. Informe seu nome, e-mail e senha. Copie o SQL gerado e execute em **Supabase → EGG → SQL Editor**. Entre em `/equipe` com o e-mail e a senha escolhidos. O SQL contém apenas o hash da senha e só cria a conta quando a tabela de usuários está vazia.
 - **Levar os dados atuais:** aplique o SQL acima, mantenha o Supabase vazio e execute o comando de migração abaixo com `DATABASE_URL` no seu `.env` local. Sua conta, senha protegida, clientes, consultas e configuração de avisos serão copiados. As sessões não são copiadas: entre novamente após o deploy.
 
 ```powershell
@@ -57,7 +57,6 @@ Configure em **Settings → Environment Variables** para Production. Configure t
 | Variável | Necessária para |
 | --- | --- |
 | `DATABASE_URL` | Persistência no Supabase; obrigatória na Vercel |
-| `SETUP_CODE` | Criar o primeiro proprietário se não migrar a conta local |
 | `CRON_SECRET` | Autenticar a repetição automática dos avisos |
 | `APP_URL` | URL pública HTTPS do site, usada no link dos e-mails |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Avisos por e-mail |
@@ -65,7 +64,7 @@ Configure em **Settings → Environment Variables** para Production. Configure t
 | `CONSULTANT_WHATSAPP` | Botão para conversar com o consultor |
 | `CONSULTATION_CHECKOUT_URL`, `CONSULTATION_PRICE_CENTS` | Link de cobrança e preço apresentado |
 
-Use valores aleatórios diferentes para `SETUP_CODE` e `CRON_SECRET`, por exemplo 64 caracteres hexadecimais gerados no seu terminal. Nenhuma dessas variáveis deve ter prefixo `NEXT_PUBLIC_` ou `VITE_`. `DATABASE_SSL` deve ficar ausente ou vazio no Supabase; `disable` é apenas para um Postgres local de desenvolvimento. Cookies de login usam Secure automaticamente na Vercel.
+Gere um valor aleatório para `CRON_SECRET`, por exemplo 64 caracteres hexadecimais no seu terminal. Nenhuma dessas variáveis deve ter prefixo `NEXT_PUBLIC_` ou `VITE_`. `DATABASE_SSL` deve ficar ausente ou vazio no Supabase; `disable` é apenas para um Postgres local de desenvolvimento. Cookies de login usam Secure automaticamente na Vercel.
 
 Após alterar variáveis, faça **Redeploy**. Caso `DATABASE_URL` ou as tabelas não estejam configuradas, a API retorna indisponibilidade, sem usar SQLite efêmero na Vercel.
 

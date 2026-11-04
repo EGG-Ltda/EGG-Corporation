@@ -30,9 +30,7 @@ function passwordValue(value){const password=text(value,200);if(password.length<
 const stages=['Novo','Em contato','Consulta agendada','Proposta enviada','Fechado','Arquivado'];
 const hash=(p,s=randomBytes(16).toString('hex'))=>s+':'+scryptSync(p,s,64).toString('hex');
 const digest=s=>createHash('sha256').update(s).digest('hex');
-let setupCode=Number((await db.prepare('SELECT COUNT(*) AS n FROM consultants').get()).n)?null:(process.env.SETUP_CODE||(process.env.VERCEL?null:randomBytes(12).toString('hex')));
 async function needsSetup(){return Number((await db.prepare('SELECT COUNT(*) AS n FROM consultants').get()).n)===0;}
-if(setupCode&&!process.env.VERCEL)console.log(`Primeiro acesso: abra /equipe e use o código de configuração: ${setupCode}`);
 const limits=new Map();
 function fail(message,status=400){throw Object.assign(new Error(message),{status});}
 function text(value,max=200,optional=false){if(optional&&(value===undefined||value===''))return '';if(typeof value!=='string'||!value.trim()||value.length>max)fail('Confira os campos preenchidos.');return value.trim();}
@@ -52,11 +50,11 @@ export const handler=async(req,res)=>{
   if(!route.startsWith('/api/')){if(req.method!=='GET')fail('Não encontrado.',404);const files={'/':'index.html','/consultor':'index.html','/equipe':'index.html','/app.js':'app.js','/style.css':'style.css','/logo.png':'logo.png','/egg.svg':'egg.svg'};if(!files[route])fail('Não encontrado.',404);const file=files[route];res.setHeader('Content-Type',({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml'})[path.extname(file)]);return res.end(readFileSync(path.join(root,'public',file)));}
   if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)fail('Origem não permitida.',403);
   if(!['GET','HEAD'].includes(req.method)&&!/^application\/json\b/.test(req.headers['content-type']||''))fail('Use application/json.',415);
-  if(route==='/api/config'&&req.method==='GET')return send({...config(),needsSetup:await needsSetup(),setupConfigured:!!setupCode});
-  if(['/api/setup','/api/login'].includes(route)&&req.method==='POST'){
+  if(route==='/api/config'&&req.method==='GET')return send({...config(),needsSetup:await needsSetup()});
+  if(route==='/api/setup')fail('A criação da conta Master é feita pelo SQL Editor do Supabase.',404);
+  if(route==='/api/login'&&req.method==='POST'){
    await rate('auth:'+(process.env.VERCEL?String(req.headers['x-forwarded-for']||'unknown').split(',')[0]:(req.socket?.remoteAddress||'local')),20);const b=await body(req);const email=text(b.email,254).toLowerCase(),password=text(b.password,200);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('E-mail inválido.');let user;
-   if(route==='/api/setup'){if(!await needsSetup())fail('A configuração inicial já foi concluída.',409);if(!setupCode)fail('Configure SETUP_CODE no ambiente do servidor para criar o proprietário.',503);if(!b.setupCode||digest(String(b.setupCode))!==digest(setupCode))fail('Código de configuração inválido.',403);if(password.length<10)fail('Use uma senha com pelo menos 10 caracteres.');const name=text(b.name,80);const r=(await db.prepare("INSERT INTO consultants(name,email,password,role) VALUES(?,?,?,'owner')").run(name,email,hash(password)));user={id:Number(r.lastInsertRowid),name,email,role:'owner'};setupCode=null;
-   }else{user=(await db.prepare('SELECT * FROM consultants WHERE email=?').get(email));if(!user||!user.active||!timingSafeEqual(Buffer.from(hash(password,user.password.split(':')[0])),Buffer.from(user.password)))fail('E-mail ou senha incorretos.',401);}
+   user=(await db.prepare('SELECT * FROM consultants WHERE email=?').get(email));if(!user||!user.active||!timingSafeEqual(Buffer.from(hash(password,user.password.split(':')[0])),Buffer.from(user.password)))fail('E-mail ou senha incorretos.',401);
    const token=randomBytes(32).toString('hex');(await db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now()));(await db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(token,user.id,Date.now()+86400000));res.setHeader('Set-Cookie',`miru_crm=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400${(process.env.VERCEL||process.env.COOKIE_SECURE==='true')?'; Secure':''}`);return send({id:user.id,name:user.name,email:user.email,role:user.role});
   }
   if(route==='/api/leads'&&req.method==='POST'){
