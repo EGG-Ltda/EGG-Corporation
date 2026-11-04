@@ -27,7 +27,7 @@ Em **Connect**, copie a conexão Postgres do **Transaction pooler**, geralmente 
 
 Você pode:
 
-- **Começar com banco vazio:** no PowerShell, execute `.\scripts\criar-master.ps1`. Informe seu nome, e-mail e senha. Copie o SQL gerado e execute em **Supabase → EGG → SQL Editor**. Entre em `/equipe` com o e-mail e a senha escolhidos. O SQL contém apenas o hash da senha e só cria a conta quando a tabela de usuários está vazia.
+- **Começar com banco vazio:** configure MASTER_EMAIL na Vercel com o endereço autorizado a criar a conta Master. Em Supabase Auth → URL Configuration, permita a URL pública do site com /equipe. Acesse essa página, preencha nome, e-mail e senha, e abra o link de confirmação no mesmo navegador. O Supabase precisa estar com o provedor de e-mail ativo e o template de Magic Link usando ConfirmationURL.
 - **Levar os dados atuais:** aplique o SQL acima, mantenha o Supabase vazio e execute o comando de migração abaixo com `DATABASE_URL` no seu `.env` local. Sua conta, senha protegida, clientes, consultas e configuração de avisos serão copiados. As sessões não são copiadas: entre novamente após o deploy.
 
 ```powershell

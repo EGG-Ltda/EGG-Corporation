@@ -6,6 +6,7 @@ import { initialDiagnosis, analyzeWithAI } from './services/diagnosis.mjs';
 import { collectBusinessData } from './services/insights.mjs';
 import { createNotificationQueue, deliverNotification, smtpReady } from './services/notifications.mjs';
 import {createDatabase} from './services/database.mjs';
+import {masterSignupConfig, beginMasterSignup, verifyMasterSignup} from './services/master-signup.mjs';
 import {waitUntil} from '@vercel/functions';
 const root=path.dirname(fileURLToPath(import.meta.url));
 const db=await createDatabase();
@@ -50,8 +51,30 @@ export const handler=async(req,res)=>{
   if(!route.startsWith('/api/')){if(req.method!=='GET')fail('Não encontrado.',404);const files={'/':'index.html','/consultor':'index.html','/equipe':'index.html','/app.js':'app.js','/style.css':'style.css','/logo.png':'logo.png','/egg.svg':'egg.svg'};if(!files[route])fail('Não encontrado.',404);const file=files[route];res.setHeader('Content-Type',({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.svg':'image/svg+xml'})[path.extname(file)]);return res.end(readFileSync(path.join(root,'public',file)));}
   if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)fail('Origem não permitida.',403);
   if(!['GET','HEAD'].includes(req.method)&&!/^application\/json\b/.test(req.headers['content-type']||''))fail('Use application/json.',415);
-  if(route==='/api/config'&&req.method==='GET')return send({...config(),needsSetup:await needsSetup()});
-  if(route==='/api/setup')fail('A criação da conta Master é feita pelo SQL Editor do Supabase.',404);
+  if(route==='/api/config'&&req.method==='GET')return send({...config(),needsSetup:await needsSetup(),masterSignupAvailable:!!masterSignupConfig()});
+  if (req.method === 'POST' && ['/api/setup', '/api/setup/confirm'].includes(route)) {
+    if (!await needsSetup()) fail('A conta Master já existe. Entre com seu e-mail e sua senha.', 409);
+    const setup = masterSignupConfig();
+    if (!setup) fail('A criação da conta Master ainda não está disponível neste ambiente.', 503);
+    const data = await body(req);
+    if (route === '/api/setup') {
+      const email = emailAddress(data.email);
+      if (email !== setup.email) fail('Use o e-mail autorizado para criar a conta Master.', 403);
+      await rate('master-email:' + email, 3, 3600000);
+      const profile = {name:text(data.name,80), email, passwordHash:hash(passwordValue(data.password))};
+      const cookie = await beginMasterSignup(setup, profile);
+      if (!cookie) fail('Não foi possível enviar a confirmação. Confira a configuração de e-mail do Supabase.', 502);
+      res.setHeader('Set-Cookie', cookie);
+      return send({confirmationRequired:true},202);
+    }
+    await rate('master-confirm:' + setup.email, 15, 900000);
+    const profile = await verifyMasterSignup(setup, req.headers.cookie, text(data.code,512));
+    if (!profile) fail('O link é inválido, expirou ou foi aberto em outro navegador. Inicie o cadastro novamente.', 400);
+    const created = await db.prepare("INSERT OR IGNORE INTO consultants(name,email,password,role) SELECT ?,?,?,'owner' WHERE NOT EXISTS (SELECT 1 FROM consultants)").run(profile.name,profile.email,profile.passwordHash);
+    res.setHeader('Set-Cookie', profile.clearCookie);
+    if (!created.changes) fail('A conta Master já existe. Entre com seu e-mail e sua senha.',409);
+    return send({ok:true},201);
+  }
   if(route==='/api/login'&&req.method==='POST'){
    await rate('auth:'+(process.env.VERCEL?String(req.headers['x-forwarded-for']||'unknown').split(',')[0]:(req.socket?.remoteAddress||'local')),20);const b=await body(req);const email=text(b.email,254).toLowerCase(),password=text(b.password,200);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))fail('E-mail inválido.');let user;
    user=(await db.prepare('SELECT * FROM consultants WHERE email=?').get(email));if(!user||!user.active||!timingSafeEqual(Buffer.from(hash(password,user.password.split(':')[0])),Buffer.from(user.password)))fail('E-mail ou senha incorretos.',401);

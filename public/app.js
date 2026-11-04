@@ -30,7 +30,17 @@ $('#request-consultation').onclick=()=>busy($('#request-consultation'),async()=>
 function renderAdmin(){const count=s=>leads.filter(l=>l.stage===s).length;const stats=[['Oportunidades',leads.length],['Novos contatos',count('Novo')],['Consultas solicitadas',leads.filter(l=>l.consultation).length],['Negócios fechados',count('Fechado')]];$('#admin-stats').innerHTML=stats.map(([name,n])=>`<article class="stat"><span>${name}</span><strong>${String(n).padStart(2,'0')}</strong></article>`).join('');const q=$('#lead-search').value.toLowerCase(),stage=$('#stage-filter').value;const visible=leads.filter(l=>(!stage||l.stage===stage)&&[l.company,l.name,l.email].join(' ').toLowerCase().includes(q));$('#lead-list').innerHTML=visible.map(l=>`<article class="lead-row"><div class="lead-avatar">${esc(l.company[0].toUpperCase())}</div><div class="lead-main"><strong>${esc(l.company)}</strong><small>${esc(l.name)} · ${esc(l.diagnosis.service)}</small></div><span class="lead-stage">${esc(l.stage)}</span><span class="lead-date">${new Date(l.created_at).toLocaleDateString('pt-BR')}</span><button data-lead="${l.id}">Ver diagnóstico ↗</button></article>`).join('')||'<div class="empty"><h3>Uma boa conversa começa por aqui.</h3><p>Os diagnósticos enviados pelo site aparecem neste painel. Nenhum contato encontrado.</p></div>';}
 async function refresh(){const d=await api('/leads');leads=d.leads;stages=d.stages;const old=$('#stage-filter').value;$('#stage-filter').innerHTML='<option value="">Todas as etapas</option>'+stages.map(s=>`<option>${esc(s)}</option>`).join('');$('#stage-filter').value=old;renderAdmin();}
 async function enterAdmin(){ $('#admin-auth').classList.add('hidden');$('#admin-dashboard').classList.remove('hidden');$('#consultant-name').textContent=`Olá, ${consultant.name}. ${roleName(consultant.role)} · EGG`;$('.master-only').forEach(e=>e.classList.toggle('hidden',!isMaster())); $('#notification-form').querySelectorAll('input,button').forEach(el=>el.disabled=!isMaster()); $('#retry-notifications').classList.toggle('hidden',!isMaster());workspace('opportunities');await refresh();}
-$('#login-form').onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true;try{consultant=await api('/login',{method:'POST',body:Object.fromEntries(new FormData(e.target))});config.needsSetup=false;e.target.reset();await enterAdmin();}catch(error){$('#login-error').textContent=error.message;}finally{e.submitter.disabled=false;}};
+function setMasterSignup(enabled) {
+  const field = $('#master-name input');
+  $('#master-name').classList.toggle('hidden', !enabled);
+  field.disabled = !enabled;
+  field.required = enabled;
+  const password = $('#login-form [name=password]');
+  password.autocomplete = enabled ? 'new-password' : 'current-password';
+  password.minLength = enabled ? 10 : 0;
+  $('#login-button').textContent = enabled ? 'Criar conta Master →' : 'Entrar no painel →';
+}
+$('#login-form').onsubmit=async e=>{e.preventDefault();e.submitter.disabled=true;try{if(config.needsSetup){await api('/setup',{method:'POST',body:Object.fromEntries(new FormData(e.target))});e.target.elements.password.value='';$('#login-error').textContent='Abra o link que enviamos para seu e-mail neste mesmo navegador para concluir o cadastro.';return;}consultant=await api('/login',{method:'POST',body:Object.fromEntries(new FormData(e.target))});config.needsSetup=false;e.target.reset();await enterAdmin();}catch(error){$('#login-error').textContent=error.message;}finally{e.submitter.disabled=false;}};
 $('#logout').onclick=()=>busy($('#logout'),async()=>{await api('/logout',{method:'POST',body:{}});consultant=null;leads=[];$('#admin-dashboard').classList.add('hidden');$('#admin-auth').classList.remove('hidden');$('#login-error').textContent='';$('#login-button').textContent='Entrar no painel →';});
 $('#refresh').onclick=()=>busy($('#refresh'),refresh);$('#lead-search').oninput=renderAdmin;$('#stage-filter').onchange=renderAdmin;
 const isMaster = () => consultant?.role === 'owner';
@@ -50,4 +60,24 @@ function openLead(id){const l=leads.find(l=>l.id===id);if(!l)return;selectedLead
  $('#lead-form').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('/leads/'+id,{method:'PATCH',body:Object.fromEntries(new FormData(e.target))});await refresh();toast('Acompanhamento atualizado.');});};
  if($('#consultation-form'))$('#consultation-form').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('/consultations/'+l.consultation.id,{method:'PATCH',body:Object.fromEntries(new FormData(e.target))});await refresh();toast('Consulta atualizada.');});};if(!$('#lead-dialog').open)$('#lead-dialog').showModal();}
 $('#lead-list').onclick=e=>{const b=e.target.closest('[data-lead]');if(b)openLead(Number(b.dataset.lead));};$('#close-lead').onclick=()=>$('#lead-dialog').close();
-(async()=>{try{config=await api('/config');$('#offer-price').innerHTML=esc((config.priceCents?money(config.priceCents):'Valor a combinar'))+'<span>/ consulta</span>';if(['/consultor','/equipe'].includes(location.pathname)){show('consultant');if(config.needsSetup){$('#login-error').textContent='A conta Master ainda precisa ser criada pelo SQL Editor do Supabase. Veja a seção Primeiro acesso no guia do projeto.';}try{consultant=await api('/me');await enterAdmin();}catch{}}else{const c=credentials();if(c.id){try{currentResult=await api('/results/'+c.id,{owner:true});renderResult();show('result');}catch{sessionStorage.removeItem(sessionKey);}}}renderStep();}catch(e){toast('Não foi possível conectar ao servidor. Atualize a página.');}})();
+(async()=>{try{config=await api('/config');$('#offer-price').innerHTML=esc((config.priceCents?money(config.priceCents):'Valor a combinar'))+'<span>/ consulta</span>';if(['/consultor','/equipe'].includes(location.pathname)){show('consultant');setMasterSignup(config.needsSetup && config.masterSignupAvailable);
+if(config.needsSetup){
+  if (!config.masterSignupAvailable) {
+    $('#login-button').disabled = true;
+    $('#login-error').textContent = 'O primeiro acesso está aguardando a configuração do e-mail Master.';
+  }
+  const url = new URL(location.href);
+  const code = url.searchParams.get('code');
+  if (code) {
+    url.searchParams.delete('code');
+    history.replaceState(null,'',url);
+    try {
+      await api('/setup/confirm',{method:'POST',body:{code}});
+      config.needsSetup = false;
+      setMasterSignup(false);
+      $('#login-error').textContent = 'Conta Master criada. Entre com seu e-mail e sua senha.';
+    } catch(error) {
+      $('#login-error').textContent = error.message;
+    }
+  }
+}try{consultant=await api('/me');await enterAdmin();}catch{}}else{const c=credentials();if(c.id){try{currentResult=await api('/results/'+c.id,{owner:true});renderResult();show('result');}catch{sessionStorage.removeItem(sessionKey);}}}renderStep();}catch(e){toast('Não foi possível conectar ao servidor. Atualize a página.');}})();

@@ -17,7 +17,7 @@ test('diagnóstico, consulta, controle de acesso e persistência do CRM',async()
  const token='a'.repeat(64);const payload={requestId:'request-test-123456',accessToken:token,name:'Pessoa de teste',email:'teste@example.com',phone:'11999999999',company:'Empresa de teste',segment:'Serviços',presence:'Só redes sociais',goal:'Gerar mais contatos',budget:'R$ 1 mil a R$ 3 mil',urgency:'Agora, nas próximas semanas',challenge:'Quero organizar a captação de clientes.',contactConsent:true,aiConsent:false};
  try{
   await start();assert.equal((await call('/leads')).status,401);assert.equal((await call('/config')).data.checkoutUrl,null);
-  assert.equal((await call('/setup',{method:'POST',body:{}})).status,404);
+  assert.equal((await call('/setup',{method:'POST',body:{}})).status,503);
   const db=new DatabaseSync(path.join(directory,'miru-crm.sqlite'));
   db.prepare("INSERT INTO consultants(name,email,password,role) VALUES(?,?,?,'owner')").run('Consultor','admin@example.com','salt:'+scryptSync('senha-bem-segura','salt',64).toString('hex'));
   db.close();
@@ -31,7 +31,7 @@ test('diagnóstico, consulta, controle de acesso e persistência do CRM',async()
   assert.equal((await call('/team/'+admin.data.id,{cookie:admin.cookie,method:'PATCH',body:{role:'member',active:false}})).status,403);
   assert.equal((await call('/notifications',{cookie:admin.cookie,method:'PUT',body:{enabled:true,recipient:'invalido'}})).status,400);
   assert.equal((await call('/notifications',{cookie:admin.cookie,method:'PUT',body:{enabled:true,recipient:'avisos@example.com'}})).status,200);
-  assert.equal((await call('/setup',{method:'POST',body:{email:'outro@example.com',password:'outra-senha-segura'}})).status,404);
+  assert.equal((await call('/setup',{method:'POST',body:{email:'outro@example.com',password:'outra-senha-segura'}})).status,409);
   assert.equal((await call('/leads',{method:'POST',body:{...payload,contactConsent:false}})).status,400);
   assert.equal((await call('/leads',{method:'POST',body:{...payload,goal:'inválido'}})).status,400);
   assert.equal((await call('/leads',{method:'POST',origin:'https://malicioso.example',body:payload})).status,403);

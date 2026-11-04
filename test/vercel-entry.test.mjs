@@ -10,7 +10,7 @@ test('entrada Vercel interpreta rewrite e JSON já processado, e protege o cron'
  const child=spawn(process.execPath,['--input-type=module','-e',code],{env:{...process.env,DATABASE_URL:'',VERCEL:'',DATA_DIR:dir,SMTP_HOST:'',MAIL_FROM:'',SETUP_CODE:'vercel-entry-test',CRON_SECRET:'test-cron'},stdio:['ignore','pipe','pipe']});
  try{const port=await new Promise((resolve,reject)=>{child.stdout.on('data',b=>{const m=String(b).match(/PORT:(\d+)/);if(m)resolve(Number(m[1]));});child.once('error',reject);child.once('exit',c=>reject(new Error('Servidor encerrou '+c)));});const base=`http://127.0.0.1:${port}`;
   const config=await fetch(base+'/api/index?__egg_path=config');assert.equal(config.status,200);assert.equal((await config.json()).needsSetup,true);
-  const setup=await fetch(base+'/api/index?__egg_path=setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'admin@example.com',name:'Dono',password:'senha-segura-teste',setupCode:'vercel-entry-test'})});assert.equal(setup.status,404);
+  const setup=await fetch(base+'/api/index?__egg_path=setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'admin@example.com',name:'Dono',password:'senha-segura-teste',setupCode:'vercel-entry-test'})});assert.equal(setup.status,503);
   assert.equal((await fetch(base+'/api/index?__egg_path=cron/notifications')).status,401);assert.equal((await fetch(base+'/api/index?__egg_path=cron/notifications',{headers:{Authorization:'Bearer test-cron'}})).status,200);
  }finally{if(child.exitCode===null)await new Promise(resolve=>{child.once('exit',resolve);child.kill();});rmSync(dir,{recursive:true,force:true});}
 });
