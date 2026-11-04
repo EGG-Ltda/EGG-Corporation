@@ -60,7 +60,15 @@ function openLead(id){const l=leads.find(l=>l.id===id);if(!l)return;selectedLead
  $('#lead-form').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('/leads/'+id,{method:'PATCH',body:Object.fromEntries(new FormData(e.target))});await refresh();toast('Acompanhamento atualizado.');});};
  if($('#consultation-form'))$('#consultation-form').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{await api('/consultations/'+l.consultation.id,{method:'PATCH',body:Object.fromEntries(new FormData(e.target))});await refresh();toast('Consulta atualizada.');});};if(!$('#lead-dialog').open)$('#lead-dialog').showModal();}
 $('#lead-list').onclick=e=>{const b=e.target.closest('[data-lead]');if(b)openLead(Number(b.dataset.lead));};$('#close-lead').onclick=()=>$('#lead-dialog').close();
-(async()=>{try{config=await api('/config');$('#offer-price').innerHTML=esc((config.priceCents?money(config.priceCents):'Valor a combinar'))+'<span>/ consulta</span>';if(['/consultor','/equipe'].includes(location.pathname)){show('consultant');setMasterSignup(config.needsSetup && config.masterSignupAvailable);
+(async()=>{
+const callbackUrl = new URL(location.href);
+const authError = callbackUrl.searchParams.has('error') ||
+  new URLSearchParams(callbackUrl.hash.slice(1)).has('error');
+if (callbackUrl.pathname === '/' && (callbackUrl.searchParams.has('code') || authError)) {
+  callbackUrl.pathname = '/equipe';
+  history.replaceState(null, '', callbackUrl);
+}
+try{config=await api('/config');$('#offer-price').innerHTML=esc((config.priceCents?money(config.priceCents):'Valor a combinar'))+'<span>/ consulta</span>';if(['/consultor','/equipe'].includes(location.pathname)){show('consultant');setMasterSignup(config.needsSetup && config.masterSignupAvailable);
 if(config.needsSetup){
   if (!config.masterSignupAvailable) {
     $('#login-button').disabled = true;
@@ -68,7 +76,12 @@ if(config.needsSetup){
   }
   const url = new URL(location.href);
   const code = url.searchParams.get('code');
-  if (code) {
+  if (authError) {
+    for (const key of ['error','error_code','error_description']) url.searchParams.delete(key);
+    url.hash = '';
+    history.replaceState(null,'',url);
+    $('#login-error').textContent = 'O link de confirmação expirou ou já foi usado. Solicite outro link pelo formulário.';
+  } else if (code) {
     url.searchParams.delete('code');
     history.replaceState(null,'',url);
     try {
