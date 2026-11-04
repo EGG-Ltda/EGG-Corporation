@@ -11,9 +11,10 @@ export function postgresQuery(source){
 }
 export async function createDatabase(env=process.env,{postgresFactory}={}){
  const context=new AsyncLocalStorage();
- if(env.DATABASE_URL){
+ const databaseUrl = env.DATABASE_URL || (env.VERCEL ? env.POSTGRES_URL : undefined);
+ if(databaseUrl){
   const postgres=postgresFactory||(await import('postgres')).default;
-  const sql=postgres(env.DATABASE_URL,{max:1,prepare:false,ssl:env.DATABASE_SSL==='disable'?false:'require',idle_timeout:20,connect_timeout:15});
+  const sql=postgres(databaseUrl,{max:1,prepare:false,ssl:env.DATABASE_SSL==='disable'?false:'require',idle_timeout:20,connect_timeout:15});
   const db={kind:'postgres',async exec(query){return (context.getStore()||sql).unsafe(postgresQuery(query));},prepare(query){
    const execute=async(mode,args)=>{let statement=postgresQuery(query);if(mode==='run'&&/^\s*INSERT\b/i.test(statement)&&! /\bRETURNING\b/i.test(statement)&&!/^\s*INSERT INTO egg\.sessions\b/i.test(statement))statement+=' RETURNING id';const rows=await (context.getStore()||sql).unsafe(statement,args);if(mode==='get')return rows[0];if(mode==='all')return [...rows];return {changes:rows.count,lastInsertRowid:rows[0]?.id};};
    return {get:(...args)=>execute('get',args),all:(...args)=>execute('all',args),run:(...args)=>execute('run',args)};
