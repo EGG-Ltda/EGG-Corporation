@@ -1,0 +1,14 @@
+node_modules/
+.pnpm-store/
+.env
+data/
+.preview-data/
+*.log
+.env.*
+!.env.example
+.vercel/
+dist/
+archive/
+*.sqlite*
+*.db
+.DS_Store

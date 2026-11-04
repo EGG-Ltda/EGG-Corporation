@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="EGG">
+  <defs>
+    <linearGradient id="shell" x1="44" y1="32" x2="205" y2="225" gradientUnits="userSpaceOnUse"><stop stop-color="#f1e5ca"/><stop offset="1" stop-color="#efab16"/></linearGradient>
+    <linearGradient id="yolk" x1="87" y1="112" x2="175" y2="193" gradientUnits="userSpaceOnUse"><stop stop-color="#ffdb57"/><stop offset="1" stop-color="#efab16"/></linearGradient>
+  </defs>
+  <path d="M128 20c-33 0-83 76-83 131 0 48 36 83 83 83s83-35 83-83c0-55-50-131-83-131Z" fill="url(#shell)"/>
+  <path d="M128 34c-25 0-69 68-69 117 0 40 29 69 69 69s69-29 69-69c0-49-44-117-69-117Z" fill="#fffdf6"/>
+  <circle cx="128" cy="154" r="42" fill="url(#yolk)"/>
+</svg>
