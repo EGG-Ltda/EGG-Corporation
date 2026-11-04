@@ -6,12 +6,12 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import {DatabaseSync} from 'node:sqlite';
-import {scryptSync} from 'node:crypto';
+import {createHmac,scryptSync} from 'node:crypto';
 
 test('diagnóstico, consulta, controle de acesso e persistência do CRM',async()=>{
  const directory=mkdtempSync(path.join(tmpdir(),'miru-crm-test-'));
  const port=await new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});let child;
- async function start(){child=spawn(process.execPath,['server.mjs'],{env:{...process.env,DATABASE_URL:"",VERCEL:"",DATA_DIR:directory,PORT:String(port),HOST:'127.0.0.1',SETUP_CODE:'test-setup-private',OPENAI_API_KEY:'',SMTP_HOST:'',MAIL_FROM:'',CONSULTATION_CHECKOUT_URL:'javascript:alert(1)',CONSULTANT_WHATSAPP:''},stdio:['ignore','pipe','pipe']});await new Promise((resolve,reject)=>{let out='';child.stdout.on('data',b=>{out+=b;if(out.includes('egg em'))resolve();});child.once('error',reject);child.once('exit',c=>reject(new Error('Servidor encerrou: '+c)));});}
+ async function start(){child=spawn(process.execPath,['server.mjs'],{env:{...process.env,DATABASE_URL:"",VERCEL:"",DATA_DIR:directory,EGG_MFA_KEY:'local-test-key',PORT:String(port),HOST:'127.0.0.1',SETUP_CODE:'test-setup-private',OPENAI_API_KEY:'',SMTP_HOST:'',MAIL_FROM:'',CONSULTATION_CHECKOUT_URL:'javascript:alert(1)',CONSULTANT_WHATSAPP:''},stdio:['ignore','pipe','pipe']});await new Promise((resolve,reject)=>{let out='';child.stdout.on('data',b=>{out+=b;if(out.includes('egg em'))resolve();});child.once('error',reject);child.once('exit',c=>reject(new Error('Servidor encerrou: '+c)));});}
  async function stop(){await new Promise(resolve=>{child.once('exit',resolve);child.kill();});}
  async function call(route,{method='GET',body,cookie='',token='',origin=''}={}){const r=await fetch(`http://127.0.0.1:${port}/api${route}`,{method,headers:{'Content-Type':'application/json',Cookie:cookie,...(token?{Authorization:'Bearer '+token}:{}),...(origin?{Origin:origin}:{})},body:body?JSON.stringify(body):undefined});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};}
  const token='a'.repeat(64);const payload={requestId:'request-test-123456',accessToken:token,name:'Pessoa de teste',email:'teste@example.com',phone:'11999999999',company:'Empresa de teste',segment:'Serviços',presence:'Só redes sociais',goal:'Gerar mais contatos',budget:'R$ 1 mil a R$ 3 mil',urgency:'Agora, nas próximas semanas',challenge:'Quero organizar a captação de clientes.',contactConsent:true,aiConsent:false};
@@ -25,7 +25,11 @@ test('diagnóstico, consulta, controle de acesso e persistência do CRM',async()
   assert.equal(admin.data.role,'owner');
   const created=await call('/team',{cookie:admin.cookie,method:'POST',body:{name:'Equipe',email:'equipe@example.com',password:'senha-equipe-segura',role:'member'}});assert.equal(created.status,201);
   assert.equal((await call('/team',{cookie:admin.cookie,method:'POST',body:{name:'Outra pessoa',email:'equipe@example.com',password:'senha-equipe-segura',role:'member'}})).status,409);
-  const member=await call('/login',{method:'POST',body:{email:'equipe@example.com',password:'senha-equipe-segura'}});assert.equal(member.data.role,'member');assert.equal((await call('/team',{cookie:member.cookie})).status,200);
+  const activate={invite:created.data.invite,email:'equipe@example.com',name:'Equipe',username:'equipe',password:'senha-equipe-segura'};
+  assert.equal((await call('/team/activate',{method:'POST',body:{...activate,email:'errado@example.com'}})).status,403);
+  assert.equal((await call('/team/activate',{method:'POST',body:activate})).status,201);
+  assert.equal((await call('/team/activate',{method:'POST',body:activate})).status,403);
+  const member=await call('/login',{method:'POST',body:{identifier:'equipe',password:activate.password}});assert.equal(member.data.role,'member');assert.equal((await call('/team',{cookie:member.cookie})).status,200);
   assert.equal((await call('/notifications',{cookie:member.cookie})).status,200);
   assert.equal((await call('/team',{cookie:member.cookie,method:'POST',body:{name:'Intruso',email:'intruso@example.com',password:'senha-equipe-segura',role:'admin'}})).status,403);
   assert.equal((await call('/team/'+admin.data.id,{cookie:admin.cookie,method:'PATCH',body:{role:'member',active:false}})).status,403);
@@ -49,9 +53,27 @@ test('diagnóstico, consulta, controle de acesso e persistência do CRM',async()
   assert.equal((await call('/me',{cookie:member.cookie})).status,401);
   assert.equal((await call('/login',{method:'POST',body:{email:'equipe@example.com',password:'senha-equipe-segura'}})).status,401);
   await call('/team/'+created.data.id,{cookie:admin.cookie,method:'PATCH',body:{role:'member',active:true,password:'senha-equipe-nova'}});
-  const activeMember=await call('/login',{method:'POST',body:{email:'novo@example.com',password:'senha-equipe-nova'}});assert.equal(activeMember.status,200);
+  const activeMember=await call('/login',{method:'POST',body:{identifier:'equipe',password:'senha-equipe-nova'}});assert.equal(activeMember.status,200);
   assert.equal((await call('/account/password',{cookie:activeMember.cookie,method:'POST',body:{currentPassword:'incorreta',password:'senha-mudada-123'}})).status,403);
   assert.equal((await call('/account/password',{cookie:activeMember.cookie,method:'POST',body:{currentPassword:'senha-equipe-nova',password:'senha-mudada-123'}})).status,200);
+  const mfa = (action,code) => call('/account/mfa',{cookie:activeMember.cookie,method:'POST',body:{action,code,currentPassword:'senha-mudada-123'}});
+  const factor=await mfa('start');
+  assert.equal(factor.status,200);
+  const bits=Array.from(factor.data.secret,ch=>'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(ch).toString(2).padStart(5,'0')).join('');
+  const secret=Buffer.from(bits.match(/.{8}/g).map(chunk=>parseInt(chunk,2)));
+  const counter=Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
+  const mac=createHmac('sha1',secret).update(counter).digest();
+  const code=String((mac.readUInt32BE(mac.at(-1)&15)&0x7fffffff)%1000000).padStart(6,'0');
+  const enabled=await mfa('enable',code);
+  assert.equal(enabled.status,200);
+  const signIn = code => call('/login',{method:'POST',body:{identifier:'equipe',password:'senha-mudada-123',code}});
+  const challenge=await signIn();
+  assert.equal(challenge.status,202);
+  assert.equal(challenge.cookie,undefined);
+  assert.equal((await signIn(code)).status,422);
+  assert.equal((await signIn(enabled.data.recoveryCode)).status,200);
+  assert.equal((await signIn(enabled.data.recoveryCode)).status,422);
   const booked=await call(`/results/${id}/consultation`,{method:'POST',body:{},token});assert.equal(booked.data.consultation.payment,'Pendente');assert.equal(booked.data.consultation.status,'Solicitada');assert.equal((await call(`/results/${id}/consultation`,{method:'POST',body:{},token})).data.consultation.id,booked.data.consultation.id);
   const all=await call('/leads',{cookie:admin.cookie});assert.equal(all.data.leads.length,1);assert.equal(all.data.leads[0].access_hash,undefined);
   assert.equal((await call('/leads/'+id,{method:'PATCH',body:{stage:'Fechado',notes:'Conversa realizada.'}})).status,401);

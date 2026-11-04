@@ -6,6 +6,7 @@ import {createDatabase,postgresQuery} from '../services/database.mjs';
 import {createNotificationQueue} from '../services/notifications.mjs';
 test('schema e adaptador Postgres: contas, transações, sessões, limites e fila concorrente',async()=>{
  const pg=new PGlite();await pg.exec('CREATE ROLE anon; CREATE ROLE authenticated;');await pg.exec(readFileSync(new URL('../supabase/migrations/001_egg.sql',import.meta.url),'utf8'));
+ await pg.exec(readFileSync(new URL('../supabase/migrations/002_team_access.sql',import.meta.url),'utf8'));
  const client=connection=>({async unsafe(sql,args=[]){const r=await connection.query(sql,args);return Object.assign(r.rows,{count:r.affectedRows??r.rows.length});},begin:fn=>pg.transaction(tx=>fn(client(tx))),end:()=>pg.close()});
  const db=await createDatabase({DATABASE_URL:'postgresql://test-only',DATABASE_SSL:'disable'},{postgresFactory:()=>client(pg)});
  try{
