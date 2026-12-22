@@ -7,14 +7,24 @@ function credentials(){let value;try{value=JSON.parse(sessionStorage.getItem(ses
 async function api(route,{method='GET',body,owner=false,signal}={}){const headers={'Content-Type':'application/json'};if(owner)headers.Authorization='Bearer '+credentials().accessToken;const r=await fetch('/api'+route,{method,headers,signal,body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok){if(r.status===401&&consultant){consultant=null;resetAccountSecrets();$('#admin-dashboard').classList.add('hidden');$('#admin-auth').classList.remove('hidden');}throw new Error(d.error);}return d;}
 function toast(s){$('#toast').textContent=s;$('#toast').classList.remove('hidden');clearTimeout(timer);timer=setTimeout(()=>$('#toast').classList.add('hidden'),5000);}
 async function busy(button,task){button.disabled=true;try{await task();}catch(e){toast(e.message);}finally{button.disabled=false;}}
-function show(name){['public','intake','result','consultant'].forEach(n=>$('#'+n+'-page').classList.toggle('hidden',n!==name));window.scrollTo({top:0,behavior:'smooth'});}
+function show(name) {
+  const publicView = name === 'public' || name === 'intake';
+  ['public','intake'].forEach(page => $('#'+page+'-page').classList.toggle('hidden',!publicView));
+  ['result','consultant'].forEach(page => $('#'+page+'-page').classList.toggle('hidden',page!==name));
+  $('#site-footer').classList.toggle('hidden',!publicView);
+  if (name === 'intake') {
+    $('#intake-page').scrollIntoView({behavior:'smooth',block:'start'});
+  } else {
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+}
 document.body.classList.toggle('dark',localStorage.getItem('miru-theme')==='dark');
 $('#theme').onclick=()=>{document.body.classList.toggle('dark');localStorage.setItem('miru-theme',document.body.classList.contains('dark')?'dark':'light');};
 const totalSteps=$$('[data-step]').length;
 function renderStep(){ $$('[data-step]').forEach(e=>{const active=Number(e.dataset.step)===step;e.classList.toggle('hidden',!active);e.disabled=!active;});$$('[data-step-label]').forEach(e=>e.classList.toggle('current',Number(e.dataset.stepLabel)===step));$('#previous-step').classList.toggle('hidden',step===0);$('#next-step').classList.toggle('hidden',step===totalSteps-1);$('#submit-intake').classList.toggle('hidden',step!==totalSteps-1);$('#step-count').textContent=`Etapa ${step+1} de ${totalSteps}`;$('#form-progress').style.width=((step+1)/totalSteps*100)+'%';$('#intake-error').textContent='';}
 function validStep(){for(const el of $(`[data-step="${step}"]`).querySelectorAll('input,select,textarea'))if(!el.reportValidity())return false;return true;}
 $$('[data-start]').forEach(b=>b.onclick=()=>{if(currentResult){show('result');return;}show('intake');renderStep();});$('#back-home').onclick=()=>show('public');$('#next-step').onclick=()=>{if(validStep()){step++;renderStep();}};$('#previous-step').onclick=()=>{step--;renderStep();};
-$('#intake-form').onsubmit=async e=>{e.preventDefault();if(step<totalSteps-1){$('#next-step').click();return;}if(!validStep())return;const b=e.submitter;b.disabled=true;b.textContent='Enviando o contexto do projeto…';try{const payload={...credentials()};$$('#intake-form input,#intake-form select,#intake-form textarea').forEach(el=>{if(el.name)payload[el.name]=el.type==='checkbox'?el.checked:el.value;});currentResult=await api('/leads',{method:'POST',body:payload});const c=credentials();sessionStorage.setItem(sessionKey,JSON.stringify({...c,id:currentResult.id}));renderResult();show('result');}catch(error){$('#intake-error').textContent=error.message;}finally{b.disabled=false;b.textContent='Enviar contexto do meu projeto';}};
+$('#intake-form').onsubmit=async e=>{e.preventDefault();if(step<totalSteps-1){$('#next-step').click();return;}if(!validStep())return;const b=e.submitter;b.disabled=true;b.textContent='Salvando e confirmando o envio…';try{const payload={...credentials()};$$('#intake-form input,#intake-form select,#intake-form textarea').forEach(el=>{if(el.name)payload[el.name]=el.type==='checkbox'?el.checked:el.value;});currentResult=await api('/leads',{method:'POST',body:payload});const c=credentials();sessionStorage.setItem(sessionKey,JSON.stringify({...c,id:currentResult.id}));renderResult();show('result');}catch(error){$('#intake-error').textContent=error.message;}finally{b.disabled=false;b.textContent='Enviar diagnóstico';}};
 function diagnosisHTML(d){return `<div class="result-grid"><article class="panel diagnosis"><span class="source-tag">${d.source==='ai'?'ANÁLISE COM IA':'LEITURA INICIAL · FORMULÁRIO'}</span><h2>${esc(d.service)}</h2><p>${esc(d.summary)}</p><p><strong>Próximo passo</strong><br>${esc(d.nextStep)}</p></article><article class="panel"><span class="eyebrow">PRIORIDADES PARA A CONVERSA</span><ol class="priorities">${d.priorities.map((p,i)=>`<li><span>0${i+1}</span>${esc(p)}</li>`).join('')}</ol></article></div>${insightsHTML(d.insights)}`;}
 const decimal=n=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(n);
 function insightsHTML(i){if(!i)return '<p class="data-gap">Este diagnóstico foi criado antes da coleta ampliada de dados. Revise os números com o consultor para gerar cenários.</p>';
@@ -24,7 +34,42 @@ function insightsHTML(i){if(!i)return '<p class="data-gap">Este diagnóstico foi
  return `<section class="panel insight-section"><div class="insight-heading"><div><span class="eyebrow">EGG INSIGHTS · NÚMEROS COM CONTEXTO</span><h2>O negócio hoje.</h2></div><button class="insight-print" data-print>Imprimir relatório ↗</button></div>${baseline}<div class="insight-heading"><div><h2>O projeto em três cenários.</h2><p>Simulação por hipóteses informadas. Os cenários não são uma previsão de vendas.</p></div></div>${scenarios}<div class="insight-columns"><div><h3>Pontos de atenção</h3><ul>${i.risks.map(r=>`<li>${esc(r)}</li>`).join('')}</ul></div><div><h3>Oportunidades para investigar</h3>${i.opportunities.length?`<ul>${i.opportunities.map(o=>`<li>${esc(o)}</li>`).join('')}</ul>`:'<p>Revise as prioridades do diagnóstico com o consultor para definir as próximas ações.</p>'}</div></div></section>`;
 }
 document.addEventListener('click',e=>{if(e.target.closest('[data-print]')){document.querySelectorAll('.insight-section details').forEach(d=>d.open=true);window.print();}});
-function renderResult(){const r=currentResult;$('#diagnosis-content').innerHTML=diagnosisHTML(r.diagnosis);$('#result-offer').textContent=`Consultoria de ${config.durationMinutes} minutos para discutir seu projeto · ${(config.priceCents?money(config.priceCents):'Valor a combinar')}. O consultor confirma o horário com você.`;$('#request-consultation').classList.toggle('hidden',!!r.consultation);$('#booking-status').textContent=r.consultation?`Consulta: ${r.consultation.status}. Pagamento: ${r.consultation.payment}.`:'O diagnóstico é o primeiro passo. A consultoria de 45 minutos é um serviço separado do desenvolvimento.';$('#checkout').classList.toggle('hidden',!config.checkoutUrl||!r.consultation);if(config.checkoutUrl)$('#checkout').href=config.checkoutUrl;
+let deliveryTimer;
+let deliveryChecks = 0;
+function renderDelivery(delivery) {
+  clearTimeout(deliveryTimer);
+  const status = delivery?.status || 'unavailable';
+  $('#delivery-status').dataset.state = status;
+  const sent = status === 'sent';
+  $('#delivery-title').textContent = sent ? 'Diagnóstico enviado por e-mail' : 'Respostas salvas. Envio ainda não confirmado.';
+  $('#delivery-message').textContent = sent
+    ? 'O servidor de e-mail confirmou o envio das suas respostas à equipe EGG.'
+    : status === 'pending'
+      ? 'Suas respostas já estão no painel. Estamos aguardando a confirmação do envio por e-mail.'
+      : 'Suas respostas estão no painel, mas o envio por e-mail ainda precisa ser confirmado. Você pode tentar novamente. A equipe pode verificar o envio na área protegida.';
+  $('#retry-delivery').classList.toggle('hidden',sent);
+  if (status === 'pending' && deliveryChecks < 12) {
+    deliveryTimer = setTimeout(async () => {
+      if ($('#result-page').classList.contains('hidden')) return;
+      deliveryChecks++;
+      try {
+        const result = await api('/results/'+currentResult.id,{owner:true});
+        currentResult.delivery = result.delivery;
+        renderDelivery(result.delivery);
+      } catch {
+        $('#delivery-message').textContent = 'Ainda não foi possível confirmar o envio. Suas respostas foram salvas; tente verificar novamente.';
+      }
+    },5000);
+  }
+}
+$('#retry-delivery').onclick = () => busy($('#retry-delivery'),async () => {
+  clearTimeout(deliveryTimer);
+  const result = await api('/results/'+currentResult.id+'/delivery',{method:'POST',body:{},owner:true});
+  currentResult.delivery = result.delivery;
+  deliveryChecks = 0;
+  renderDelivery(result.delivery);
+});
+function renderResult(){const r=currentResult;renderDelivery(r.delivery);$('#diagnosis-content').innerHTML=diagnosisHTML(r.diagnosis);$('#result-offer').textContent=`Consultoria de ${config.durationMinutes} minutos para discutir seu projeto · ${(config.priceCents?money(config.priceCents):'Valor a combinar')}. O consultor confirma o horário com você.`;$('#request-consultation').classList.toggle('hidden',!!r.consultation);$('#booking-status').textContent=r.consultation?`Consulta: ${r.consultation.status}. Pagamento: ${r.consultation.payment}.`:'O diagnóstico é o primeiro passo. A consultoria de 45 minutos é um serviço separado do desenvolvimento.';$('#checkout').classList.toggle('hidden',!config.checkoutUrl||!r.consultation);if(config.checkoutUrl)$('#checkout').href=config.checkoutUrl;
  const wa=$('#consultant-whatsapp');wa.classList.toggle('hidden',!config.whatsappNumber);if(config.whatsappNumber)wa.href=`https://wa.me/${config.whatsappNumber}?text=${encodeURIComponent(`Olá! Fiz o diagnóstico EGG #${r.id} e gostaria de conversar sobre um site, sistema ou automação para minha empresa.`)}`;$('#contact-status').textContent=config.whatsappNumber?'O WhatsApp abre com uma mensagem pronta. Você decide quando enviar.':'Seu interesse fica registrado para o consultor entrar em contato. O contato direto estará disponível quando o canal for configurado.';}
 $('#request-consultation').onclick=()=>busy($('#request-consultation'),async()=>{const d=await api(`/results/${currentResult.id}/consultation`,{method:'POST',body:{},owner:true});currentResult.consultation=d.consultation;renderResult();toast('Consulta solicitada. Aguarde a confirmação do consultor.');});
 function renderAdmin(){const count=s=>leads.filter(l=>l.stage===s).length;const stats=[['Oportunidades',leads.length],['Novos contatos',count('Novo')],['Consultas solicitadas',leads.filter(l=>l.consultation).length],['Negócios fechados',count('Fechado')]];$('#admin-stats').innerHTML=stats.map(([name,n])=>`<article class="stat"><span>${name}</span><strong>${String(n).padStart(2,'0')}</strong></article>`).join('');const q=$('#lead-search').value.toLowerCase(),stage=$('#stage-filter').value;const visible=leads.filter(l=>(!stage||l.stage===stage)&&[l.company,l.name,l.email].join(' ').toLowerCase().includes(q));$('#lead-list').innerHTML=visible.map(l=>`<article class="lead-row"><div class="lead-avatar">${esc(l.company[0].toUpperCase())}</div><div class="lead-main"><strong>${esc(l.company)}</strong><small>${esc(l.name)} · ${esc(l.diagnosis.service)}</small></div><span class="lead-stage">${esc(l.stage)}</span><span class="lead-date">${new Date(l.created_at).toLocaleDateString('pt-BR')}</span><button data-lead="${l.id}">Ver diagnóstico ↗</button></article>`).join('')||'<div class="empty"><h3>Uma boa conversa começa por aqui.</h3><p>Os diagnósticos enviados pelo site aparecem neste painel. Nenhum contato encontrado.</p></div>';}
