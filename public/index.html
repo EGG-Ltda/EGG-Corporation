@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f6bd27"><title>EGG | Diagnóstico de negócio e consultoria</title><link rel="icon" type="image/svg+xml" href="/egg.svg"><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head><body>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f6bd27"><title>EGG | Diagnóstico de negócio e consultoria</title><link rel="icon" type="image/svg+xml" href="/egg.svg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/landing.css"><script src="/app.js" defer></script><script src="/simulator.js" defer></script></head><body>
 <header class="site-header"><a class="brand" href="/" aria-label="EGG — início"><img src="/egg.svg" alt="">EGG<span class="brand-dot">.</span></a><nav aria-label="Navegação principal"><a href="/#como-funciona">Como funciona</a><a href="/#solucoes">O diagnóstico</a><a href="/#consulta">Consultoria</a></nav><div class="header-actions"><button id="theme" aria-label="Alternar tema">◐</button><a href="/equipe">Área da equipe</a></div></header>
 <main id="public-page">
 <section class="egg-intro" aria-labelledby="hero-title">
@@ -9,26 +9,31 @@
     <p class="intro-note">São cinco etapas. Você pode deixar em branco os números que ainda não souber.</p>
   </div>
   <article class="diagnosis-example" aria-labelledby="example-heading">
-    <div class="example-header"><img src="/egg.svg" alt="" width="28" height="28"><span>Exemplo de diagnóstico</span><span>6 meses</span></div>
-    <h2 id="example-heading">Vale investir em um site para captar clientes?</h2>
-    <p class="example-disclosure">Simulação ilustrativa com hipóteses fictícias, calculada pelo mesmo método do diagnóstico.</p>
-    <dl class="example-inputs">
-      <div><dt>Investimento inicial</dt><dd>R$ 3.000</dd></div>
-      <div><dt>Custo adicional por mês</dt><dd>R$ 500</dd></div>
-      <div><dt>Valor médio por venda</dt><dd>R$ 500</dd></div>
-      <div><dt>Custos variáveis</dt><dd>40% da venda</dd></div>
+    <div class="example-header"><img src="/egg.svg" alt="" width="32" height="32"><span>Exemplo de diagnóstico</span></div>
+    <h2 id="example-heading">E se chegassem mais clientes pelo seu site?</h2>
+    <p class="example-disclosure">Explore uma simulação com hipóteses fictícias.</p>
+    <div class="simulator-control">
+      <div class="simulator-label"><label for="example-contacts">Contatos por mês</label><output id="contacts-value" for="example-contacts">40</output></div>
+      <input id="example-contacts" type="range" min="0" max="80" step="1" value="40" aria-describedby="contacts-help">
+      <div class="range-limits" aria-hidden="true"><span>0</span><span>80</span></div>
+      <p id="contacts-help">Arraste para comparar os resultados.</p>
+    </div>
+    <div class="simulator-result" data-outcome="profit">
+      <p>Resultado do projeto em 6 meses</p>
+      <output id="example-result" for="example-contacts" aria-live="polite" aria-atomic="true">R$ 1.200</output>
+      <p id="example-outcome">Lucro no período</p>
+    </div>
+    <dl class="simulator-assumptions">
+      <div><dt>Conversão</dt><dd>10%</dd></div>
+      <div><dt>Por venda, após custos</dt><dd>R$ 300</dd></div>
+      <div><dt>Custo em 6 meses</dt><dd>R$ 6.000</dd></div>
     </dl>
-    <table class="example-table">
-      <caption>Resultado adicional do projeto em 6 meses</caption>
-      <thead><tr><th scope="col">Cenário</th><th scope="col">Contatos/mês</th><th scope="col">Resultado</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">Conservador</th><td>20</td><td>− R$ 2.400</td></tr>
-        <tr><th scope="row">Referência</th><td>40</td><td>R$ 1.200</td></tr>
-        <tr><th scope="row">Expansão</th><td>60</td><td>R$ 4.800</td></tr>
-      </tbody>
-    </table>
-    <div class="example-breakeven"><strong>20 vendas para cobrir o projeto</strong><p>Cada venda deixa R$ 300 após os custos variáveis. Em seis meses, o projeto custa R$ 6.000.</p></div>
-    <p class="example-footnote">Conversão de 10% em todos os cenários. O resultado desconta o investimento e os custos adicionais do período. Os volumes de contatos são hipóteses, e o cálculo depende de elas se confirmarem.</p>
+    <details class="simulator-explanation"><summary>De onde vêm esses valores?</summary>
+      <p>Cada venda tem valor médio de R$ 500 e custos variáveis de 40%, deixando R$ 300 para cobrir o projeto.</p>
+      <p>O investimento inicial de R$ 3.000, mais R$ 500 por mês durante seis meses, soma R$ 6.000. São necessárias 20 vendas para cobrir esse valor.</p>
+      <p>O resultado é o número de contatos por mês × 6 meses × 10% × R$ 300, menos R$ 6.000. As vendas são uma expectativa calculada e podem ser fracionárias.</p>
+    </details>
+    <p class="simulator-note">Este exemplo não prevê o resultado da sua empresa. No diagnóstico, você informa seus próprios dados.</p>
   </article>
 </section>
 <section id="solucoes" class="egg-deliverables" aria-labelledby="deliverables-title">
